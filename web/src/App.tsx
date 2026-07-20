@@ -5,6 +5,8 @@ import {
   fetchProducts,
   fetchRemovedSeries,
   fetchSubmission,
+  getAdminToken,
+  getSellerSession,
   loginAdmin,
   loginSeller,
   registerSeller,
@@ -65,10 +67,60 @@ export default function App() {
   }
 
   useEffect(() => {
-    fetchProducts()
-      .then(setProducts)
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+
+    async function boot() {
+      setLoading(true);
+      try {
+        const active = await fetchProducts();
+        if (cancelled) return;
+        setProducts(active);
+
+        if (getAdminToken()) {
+          try {
+            const [all, removed, data] = await Promise.all([
+              fetchProducts({ all: true }),
+              fetchRemovedSeries(),
+              fetchAllSubmissions(),
+            ]);
+            if (cancelled) return;
+            setAllProducts(all);
+            setRemovedSeries(removed);
+            setSubmissions(data);
+            setStep("admin");
+            return;
+          } catch {
+            setAdminToken(null);
+          }
+        }
+
+        const seller = getSellerSession();
+        if (seller) {
+          try {
+            const saved = await fetchSubmission(seller.email);
+            if (cancelled) return;
+            setSellerEmail(seller.email);
+            setSellerName(seller.name);
+            setDecisionMap(decisionsToMap(saved?.decisions ?? []));
+            setStep("classify");
+            return;
+          } catch {
+            setSellerSession(null);
+          }
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : "불러오기 실패");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void boot();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const counts = useMemo(
@@ -82,10 +134,11 @@ export default function App() {
   );
 
   async function enterSeller(session: { email: string; name: string }) {
-    const saved = await fetchSubmission(session.email);
+    setAdminToken(null);
+    setSellerSession(session);
     setSellerEmail(session.email);
     setSellerName(session.name);
-    setSellerSession(session);
+    const saved = await fetchSubmission(session.email);
     setDecisionMap(decisionsToMap(saved?.decisions ?? []));
     setStep("classify");
   }
@@ -125,6 +178,9 @@ export default function App() {
     setAuthLoading(true);
     try {
       const token = await loginAdmin(password);
+      setSellerSession(null);
+      setSellerEmail("");
+      setSellerName("");
       setAdminToken(token);
       const [active, all, removed, data] = await Promise.all([
         fetchProducts(),
@@ -312,10 +368,10 @@ export default function App() {
     setSellerName("");
   }
 
-  if (loading && products.length === 0 && step === "login") {
+  if (loading) {
     return (
       <div className="boot">
-        <p>상품 목록을 불러오는 중…</p>
+        <p>불러오는 중…</p>
       </div>
     );
   }
