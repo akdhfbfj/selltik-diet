@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": "20.x"
+  },
   "scripts": {
     "dev": "concurrently -n server,web -c teal,magenta \"npm run server\" \"npm run web\"",
     "server": "tsx server/index.ts",
