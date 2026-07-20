@@ -1,0 +1,15 @@
+node_modules/
+web/node_modules/
+web/dist/
+.DS_Store
+*.log
+.env
+.env.local
+.env*.local
+.vercel
+*firebase*adminsdk*.json
+serviceAccount*.json
+Dockerfile
+.dockerignore
+fly.toml
+render.yaml

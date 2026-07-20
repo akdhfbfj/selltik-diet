@@ -1,0 +1,27 @@
+{
+  "name": "product-diet",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n server,web -c teal,magenta \"npm run server\" \"npm run web\"",
+    "server": "tsx server/index.ts",
+    "web": "npm run dev --prefix web",
+    "build": "npm run build --prefix web",
+    "start": "tsx server/index.ts"
+  },
+  "dependencies": {
+    "concurrently": "^10.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "firebase-admin": "^13.10.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.1",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  }
+}
