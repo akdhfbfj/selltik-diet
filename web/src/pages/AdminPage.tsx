@@ -29,7 +29,7 @@ type SeriesRow = {
   hide: string[];
 };
 
-type AdminTab = "results" | "catalog";
+type AdminTab = "results" | "catalog" | "discontinued";
 
 export function AdminPage({
   products,
@@ -49,15 +49,17 @@ export function AdminPage({
   const [query, setQuery] = useState("");
   const [seriesFilter, setSeriesFilter] = useState("전체");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [catalogFilter, setCatalogFilter] = useState<"all" | "active" | "removed">(
-    "all",
-  );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [renamingSeries, setRenamingSeries] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [moveDrafts, setMoveDrafts] = useState<Record<string, string>>({});
 
   const removedSet = useMemo(() => new Set(removedSeries), [removedSeries]);
+
+  const productGroups = useMemo(
+    () => groupProductsBySeries(allProducts),
+    [allProducts],
+  );
 
   const allSeriesNames = useMemo(() => {
     const set = new Set(allProducts.map((p) => p.series));
@@ -69,18 +71,33 @@ export function AdminPage({
     return ["전체", ...[...set].sort((a, b) => a.localeCompare(b, "ko"))];
   }, [products]);
 
-  const catalogGroups = useMemo(() => {
-    const groups = groupProductsBySeries(allProducts);
+  const discontinuedGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...groups.entries()]
+    return [...removedSeries]
+      .sort((a, b) => a.localeCompare(b, "ko"))
+      .map((series) => ({
+        series,
+        items: productGroups.get(series) ?? [],
+      }))
+      .filter((row) => {
+        if (!q) return true;
+        return (
+          row.series.toLowerCase().includes(q) ||
+          row.items.some((p) => p.name.toLowerCase().includes(q))
+        );
+      });
+  }, [removedSeries, productGroups, query]);
+
+  const catalogGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return [...productGroups.entries()]
       .map(([series, items]) => ({
         series,
         items,
         removed: removedSet.has(series),
       }))
       .filter((row) => {
-        if (catalogFilter === "active" && row.removed) return false;
-        if (catalogFilter === "removed" && !row.removed) return false;
+        if (row.removed) return false;
         if (!q) return true;
         return (
           row.series.toLowerCase().includes(q) ||
@@ -88,13 +105,12 @@ export function AdminPage({
         );
       })
       .sort((a, b) => {
-        if (a.removed !== b.removed) return a.removed ? 1 : -1;
         if (b.items.length !== a.items.length) {
           return b.items.length - a.items.length;
         }
         return a.series.localeCompare(b.series, "ko");
       });
-  }, [allProducts, removedSet, query, catalogFilter]);
+  }, [productGroups, removedSet, query]);
 
   const catalogStats = useMemo(() => {
     const totalSeries = catalogGroups.length;
@@ -168,11 +184,6 @@ export function AdminPage({
     });
   }
 
-  function toggleDiscontinued(seriesName: string, removed: boolean) {
-    if (removed) onRestoreSeries(seriesName);
-    else onRemoveSeries(seriesName);
-  }
-
   function startRename(seriesName: string) {
     setRenamingSeries(seriesName);
     setRenameDraft(seriesName);
@@ -242,6 +253,16 @@ export function AdminPage({
         </button>
         <button
           type="button"
+          className={tab === "discontinued" ? "tab tab--on" : "tab"}
+          onClick={() => {
+            setTab("discontinued");
+            setQuery("");
+          }}
+        >
+          단종 목록 ({removedSeries.length})
+        </button>
+        <button
+          type="button"
           className={tab === "results" ? "tab tab--on" : "tab"}
           onClick={() => {
             setTab("results");
@@ -258,21 +279,14 @@ export function AdminPage({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={
-            tab === "catalog" ? "시리즈 · 상품 검색" : "시리즈 · 셀러 검색"
+            tab === "results"
+              ? "시리즈 · 셀러 검색"
+              : tab === "discontinued"
+                ? "단종 시리즈 · 상품 검색"
+                : "시리즈 · 상품 검색"
           }
         />
-        {tab === "catalog" ? (
-          <select
-            value={catalogFilter}
-            onChange={(e) =>
-              setCatalogFilter(e.target.value as "all" | "active" | "removed")
-            }
-          >
-            <option value="all">전체</option>
-            <option value="active">판매중</option>
-            <option value="removed">단종</option>
-          </select>
-        ) : (
+        {tab === "results" && (
           <select
             className="series-select"
             value={seriesFilter}
@@ -296,8 +310,8 @@ export function AdminPage({
       {tab === "catalog" && (
         <>
           <p className="result-count">
-            시리즈 {catalogStats.totalSeries}개 · 구성 {catalogStats.totalItems}
-            개 · 펼쳐서 시리즈명/구성 이동을 수정할 수 있습니다
+            판매중 시리즈 {catalogStats.totalSeries}개 · 구성{" "}
+            {catalogStats.totalItems}개 · 단종은「단종 목록」탭에서 복구
           </p>
 
           <div className="series-groups">
@@ -308,8 +322,8 @@ export function AdminPage({
                 <section
                   key={group.series}
                   className={`series-group ${
-                    group.removed ? "series-group--discontinued" : ""
-                  } ${isOpen ? "series-group--open" : "series-group--closed"}`}
+                    isOpen ? "series-group--open" : "series-group--closed"
+                  }`}
                 >
                   <header className="series-group__head">
                     <div className="series-group__title">
@@ -330,7 +344,6 @@ export function AdminPage({
                         />
                         <span className="series-group__label">
                           시리즈 · 구성 {group.items.length}개
-                          {group.removed ? " · 단종" : ""}
                         </span>
                       </button>
                       {isRenaming ? (
@@ -376,13 +389,9 @@ export function AdminPage({
                       </button>
                       <button
                         type="button"
-                        className={
-                          group.removed ? "on discontinued" : "discontinued"
-                        }
+                        className="discontinued"
                         disabled={busySeries === group.series}
-                        onClick={() =>
-                          toggleDiscontinued(group.series, group.removed)
-                        }
+                        onClick={() => onRemoveSeries(group.series)}
                       >
                         {busySeries === group.series ? "…" : "단종"}
                       </button>
@@ -469,6 +478,101 @@ export function AdminPage({
           </div>
         </>
       )}
+
+      {tab === "discontinued" &&
+        (discontinuedGroups.length === 0 ? (
+          <p className="empty">단종된 시리즈가 없습니다.</p>
+        ) : (
+          <>
+            <p className="result-count">
+              단종 {discontinuedGroups.length}개 · 복구하면 셀러 목록에 다시
+              표시됩니다
+            </p>
+            <div className="series-groups">
+              {discontinuedGroups.map((group) => {
+                const isOpen = expanded.has(group.series);
+                return (
+                  <section
+                    key={group.series}
+                    className={`series-group series-group--discontinued ${
+                      isOpen ? "series-group--open" : "series-group--closed"
+                    }`}
+                  >
+                    <header className="series-group__head">
+                      <div className="series-group__title">
+                        <button
+                          type="button"
+                          className="series-toggle"
+                          aria-expanded={isOpen}
+                          aria-label={
+                            isOpen ? "구성 상세 접기" : "구성 상세 펼치기"
+                          }
+                          onClick={() => toggleExpanded(group.series)}
+                        >
+                          <span
+                            className={`series-toggle__caret ${
+                              isOpen ? "is-open" : ""
+                            }`}
+                            aria-hidden
+                          />
+                          <span className="series-group__label">
+                            단종 · 구성 {group.items.length}개
+                          </span>
+                        </button>
+                        <h2>{group.series}</h2>
+                      </div>
+                      <div className="status-btns status-btns--series">
+                        <button
+                          type="button"
+                          className="restore"
+                          disabled={busySeries === group.series}
+                          onClick={() => onRestoreSeries(group.series)}
+                        >
+                          {busySeries === group.series ? "…" : "복구"}
+                        </button>
+                      </div>
+                    </header>
+
+                    {isOpen &&
+                      (group.items.length === 0 ? (
+                        <p className="muted discontinued-empty">
+                          연결된 상품이 없습니다. 복구해도 시리즈 관리에 상품이
+                          보이지 않을 수 있습니다.
+                        </p>
+                      ) : (
+                        <ul className="product-list">
+                          {group.items.map((product) => (
+                            <li
+                              key={product.id}
+                              className="product product--compact"
+                            >
+                              <div className="product__main">
+                                <h3>{product.name}</h3>
+                                <dl className="meta">
+                                  <div>
+                                    <dt>판매가</dt>
+                                    <dd>{formatWon(product.sellPrice)}</dd>
+                                  </div>
+                                  <div>
+                                    <dt>이익</dt>
+                                    <dd>{formatWon(product.profit)}</dd>
+                                  </div>
+                                  <div>
+                                    <dt>이익률</dt>
+                                    <dd>{formatMargin(product.margin)}</dd>
+                                  </div>
+                                </dl>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ))}
+                  </section>
+                );
+              })}
+            </div>
+          </>
+        ))}
 
       {tab === "results" &&
         (submissions.length === 0 ? (

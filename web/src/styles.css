@@ -494,19 +494,27 @@ ul {
   min-width: 4.2rem;
 }
 
-.status-btns .discontinued.on {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: #fff;
-}
-
-.status-btns .discontinued:not(.on):hover {
+.status-btns .discontinued:hover {
   border-color: rgba(180, 35, 24, 0.45);
   color: var(--danger);
 }
 
+.status-btns .restore {
+  background: #fff;
+  border-color: rgba(30, 110, 70, 0.4);
+  color: #1e6e46;
+}
+
+.status-btns .restore:hover:not(:disabled) {
+  background: rgba(30, 110, 70, 0.08);
+}
+
 .status-btns .edit {
   background: #fff;
+}
+
+.discontinued-empty {
+  margin: 0.25rem 0.1rem 0.5rem;
 }
 
 .series-rename {
